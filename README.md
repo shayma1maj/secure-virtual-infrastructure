@@ -1,6 +1,6 @@
 # Secure virtual infrastructure
 
-Final project for the Virtualization & Cloud course at ESPRIM (2026, team project). I set up the whole technical part.
+Final project for the Virtualization & Cloud course at ESPRIM (2026). I did all of it myself: design, setup of every machine, and the tests.
 
 The idea: simulate a small company network on one PC with VMware Workstation, split it into zones, and secure every machine.
 
