@@ -1,10 +1,12 @@
-# Secure Virtual Infrastructure — VMware, pfSense, FreeNAS, Docker
+# Secure virtual infrastructure
 
-Design, deployment and hardening of a small company network, fully virtualized on **VMware Workstation**: segmented zones behind a **pfSense** firewall, encrypted **ZFS** storage, a hardened Linux server running a **Docker** monitoring stack, a monitored Windows workstation, and remote access through **OpenVPN**.
+Final project for the Virtualization & Cloud course at ESPRIM (2026, team project). I set up the whole technical part.
 
-Final project of the *Virtualization & Cloud* course at **ESPRIM** (engineering school, Tunisia), 2026. Team project; I designed and deployed the technical infrastructure.
+The idea: simulate a small company network on one PC with VMware Workstation, split it into zones, and secure every machine.
 
-## Architecture
+## Machines and network
+
+pfSense sits in the middle with 4 network cards, one per zone. Every packet going from one zone to another passes through it.
 
 ```mermaid
 flowchart LR
@@ -16,68 +18,56 @@ flowchart LR
       OPT1[OPT1<br/>10.10.30.254]
       OPT2[OPT2<br/>10.10.40.254]
     end
-    LAN --- W[Windows 10<br/>10.10.20.100<br/>workstation]
-    OPT1 --- U[Ubuntu Server 22.04<br/>10.10.30.100<br/>Docker: nginx, Prometheus,<br/>node-exporter, Grafana]
-    OPT2 --- F[FreeNAS<br/>10.10.40.100<br/>RAIDZ1, SMB, NFS]
+    LAN --- W[Windows 10<br/>10.10.20.100]
+    OPT1 --- U[Ubuntu Server 22.04<br/>10.10.30.100<br/>Docker]
+    OPT2 --- F[FreeNAS<br/>10.10.40.100]
 ```
 
-| Zone | VMware network | Subnet | Machine | Role |
-|---|---|---|---|---|
-| WAN | VMnet8 (NAT) | DHCP | pfSense | Internet access |
-| LAN | VMnet2 | 10.10.20.0/24 | Windows 10 (.100) | Workstations |
-| OPT1 | VMnet3 | 10.10.30.0/24 | Ubuntu Server (.100) | Server and containers |
-| OPT2 | VMnet4 | 10.10.40.0/24 | FreeNAS (.100) | Storage |
-| VPN | OpenVPN tunnel | 10.10.50.0/24 | Remote clients | Remote work |
-
-All traffic between zones goes through pfSense. Outbound NAT lets each zone reach the Internet without being reachable from outside.
-
-## Firewall rules (least privilege)
-
-| From | To | Action | Why |
+| Zone | VMware net | Subnet | Machine |
 |---|---|---|---|
-| Windows (LAN) | Ubuntu | Block | A workstation cannot administer the server |
-| Windows (LAN) | FreeNAS, Internet | Allow | File shares (SMB) and browsing |
-| Ubuntu (OPT1) | Windows | Block | Server zone isolation |
-| Ubuntu (OPT1) | FreeNAS, Internet | Allow | NFS mount and updates |
-| FreeNAS (OPT2) | Windows, Ubuntu | Block | Storage stays passive |
-| Internet (WAN) | Inside | Block | Nothing exposed except OpenVPN (UDP 1194) |
-| VPN clients | 10.10.40.100:445 only | Allow | Remote users only reach the file share |
+| WAN | VMnet8 (NAT) | DHCP | pfSense |
+| LAN | VMnet2 | 10.10.20.0/24 | Windows 10 (workstation) |
+| OPT1 | VMnet3 | 10.10.30.0/24 | Ubuntu Server (server + containers) |
+| OPT2 | VMnet4 | 10.10.40.0/24 | FreeNAS (storage) |
+| VPN | tunnel | 10.10.50.0/24 | remote users |
 
-## Hardening per machine
+## Firewall rules
 
-- **Windows 10**: Sysmon (SwiftOnSecurity config), Defender real-time protection, inbound traffic blocked by default, logon and process-creation auditing.
-- **Ubuntu Server 22.04**: SSH with keys only and root login disabled, iptables with a default DROP policy, auditd, rsyslog, fail2ban, ClamAV antivirus (tested with the EICAR file).
-- **FreeNAS**: ZFS RAIDZ1 pool on 3 disks with encryption, group-based permissions per dataset, authenticated SMB share, NFS export limited to 10.10.30.0/24, snapshots.
-- **Docker**: services reachable from the internal network only (DOCKER-USER iptables rule), non-root containers, hardened daemon; Docker Bench for Security score raised from 7 to 30.
-- **OpenVPN**: certificate + username authentication, own CA (RSA 2048), AES-256-GCM with TLS key.
+Each zone only gets what it needs:
 
-## Monitoring
+- Windows can reach FreeNAS and the Internet, **not** the Ubuntu server
+- Ubuntu can reach FreeNAS (NFS) and the Internet, **not** Windows
+- FreeNAS can't open connections to the other zones
+- From the Internet, only the VPN port (UDP 1194) is open
+- A VPN user can only reach the file share on FreeNAS (10.10.40.100:445), nothing else
 
-`monitoring/` contains the Docker Compose stack deployed on Ubuntu: **nginx** (sample app, port 8080), **Prometheus** (scrapes every 15 s, port 9090), **node-exporter** (server metrics) and **Grafana** (port 3000, dashboard *Node Exporter Full*, ID 1860).
+## What's on each machine
 
-```bash
-cd monitoring
-docker compose up -d
-```
+**Windows 10:** Sysmon (SwiftOnSecurity config), Defender, firewall blocking inbound by default, audit of logons and process creation.
 
-## Test results
+**Ubuntu Server:** SSH with keys only (no password, no root), iptables with DROP policy, auditd, rsyslog, fail2ban, ClamAV (tested with EICAR). Docker runs nginx, Prometheus, node-exporter and Grafana. The compose file is in [`monitoring/`](monitoring).
 
-| From | To | Test | Result |
-|---|---|---|---|
-| Windows | Internet (8.8.8.8) | ping | OK, through pfSense NAT |
-| Windows | Ubuntu | ping | Blocked |
-| Windows | FreeNAS | ping | OK (TTL 63, routed by pfSense) |
-| Windows | FreeNAS share | anonymous access | Denied |
-| Ubuntu | Windows | ping | Blocked |
-| Ubuntu | FreeNAS | NFS mount | OK, 35 GB mounted |
-| VPN client | FreeNAS SMB (445) | Test-NetConnection | Allowed |
-| VPN client | Ubuntu SSH (22) | Test-NetConnection | Blocked |
-| VPN client | pfSense admin (80) | Test-NetConnection | Blocked |
+**FreeNAS:** encrypted RAIDZ1 pool on 3 disks, SMB share with login, NFS export only for 10.10.30.0/24, snapshots.
 
-## Tech stack
+**OpenVPN on pfSense:** own certificate authority, certificate + password for users, AES-256-GCM.
 
-VMware Workstation · pfSense · OpenVPN · FreeNAS (ZFS) · Ubuntu Server 22.04 · Windows 10 · Docker Compose · Prometheus · Grafana · iptables · fail2ban · Sysmon
+## Tests
 
-## Author
+| Test | Expected | Result |
+|---|---|---|
+| Windows → Internet (ping 8.8.8.8) | OK | ✅ |
+| Windows → Ubuntu (ping) | blocked | ✅ blocked |
+| Windows → FreeNAS (ping) | OK | ✅ TTL 63, routed by pfSense |
+| Windows → FreeNAS share without login | refused | ✅ |
+| Ubuntu → Windows (ping) | blocked | ✅ blocked |
+| Ubuntu → FreeNAS NFS mount | OK | ✅ 35 GB mounted |
+| VPN → FreeNAS port 445 | OK | ✅ True |
+| VPN → Ubuntu SSH (22) | blocked | ✅ False |
+| VPN → pfSense web admin (80) | blocked | ✅ False |
 
-**Chaima Majdoub**, Data Science & AI engineering student at ESPRIM, Tunisia.
+## Problems I ran into
+
+- Docker doesn't go through the normal iptables INPUT chain, so my firewall rules on Ubuntu didn't apply to the containers. I had to add a rule in the `DOCKER-USER` chain instead.
+- The pfSense package that exports VPN client configs wouldn't install, so I wrote the `.ovpn` file by hand.
+- Encrypting the FreeNAS pool can't be done afterwards, I had to delete it and recreate it.
+- My keyboard is AZERTY but the VM consoles were in QWERTY, which caused a lot of typos in commands at the beginning.
