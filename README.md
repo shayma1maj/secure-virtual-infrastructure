@@ -35,11 +35,13 @@ flowchart LR
 
 Each zone only gets what it needs:
 
-- Windows can reach FreeNAS and the Internet, **not** the Ubuntu server
+- Windows can reach FreeNAS, **not** the Ubuntu server. It can ping the Internet, but HTTP, HTTPS, FTP and Telnet going out of the LAN are blocked
 - Ubuntu can reach FreeNAS (NFS) and the Internet, **not** Windows
 - FreeNAS can't open connections to the other zones
 - From the Internet, only the VPN port (UDP 1194) is open
 - A VPN user can only reach the file share on FreeNAS (10.10.40.100:445), nothing else
+
+![pfSense LAN rules](screenshots/pfsense-lan-rules.png)
 
 ## What's on each machine
 
@@ -50,6 +52,12 @@ Each zone only gets what it needs:
 **FreeNAS:** encrypted RAIDZ1 pool on 3 disks, SMB share with login, NFS export only for 10.10.30.0/24, snapshots.
 
 **OpenVPN on pfSense:** own certificate authority, certificate + password for users, AES-256-GCM.
+
+![OpenVPN server](screenshots/openvpn-server.png)
+
+| FreeNAS encrypted pool | ClamAV detecting the EICAR test file |
+|---|---|
+| ![FreeNAS pool](screenshots/freenas-pool.png) | ![ClamAV](screenshots/clamav-eicar.png) |
 
 ## Tests
 
@@ -64,6 +72,10 @@ Each zone only gets what it needs:
 | VPN → FreeNAS port 445 | OK | ✅ True |
 | VPN → Ubuntu SSH (22) | blocked | ✅ False |
 | VPN → pfSense web admin (80) | blocked | ✅ False |
+
+VPN tests from my PC:
+
+<img src="screenshots/vpn-tests.png" width="600" alt="VPN tests">
 
 ## Problems I ran into
 
