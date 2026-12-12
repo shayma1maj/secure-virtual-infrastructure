@@ -27,7 +27,7 @@ flowchart LR
 |---|---|---|---|
 | WAN | VMnet8 (NAT) | DHCP | pfSense |
 | LAN | VMnet2 | 10.10.20.0/24 | Windows 10 (workstation) |
-| OPT1 | VMnet3 | 10.10.30.0/24 | Ubuntu Server (server + containers) |
+| OPT1 | VMnet3 | 10.10.30.0/24 | Ubuntu Server (server and containers) |
 | OPT2 | VMnet4 | 10.10.40.0/24 | FreeNAS (storage) |
 | VPN | tunnel | 10.10.50.0/24 | remote users |
 
@@ -51,7 +51,7 @@ Each zone only gets what it needs:
 
 **FreeNAS:** encrypted RAIDZ1 pool on 3 disks, SMB share with login, NFS export only for 10.10.30.0/24, snapshots.
 
-**OpenVPN on pfSense:** own certificate authority, certificate + password for users, AES-256-GCM.
+**OpenVPN on pfSense:** own certificate authority, a certificate and a password for each user, AES-256-GCM.
 
 ![OpenVPN server](screenshots/openvpn-server.png)
 
@@ -63,15 +63,15 @@ Each zone only gets what it needs:
 
 | Test | Expected | Result |
 |---|---|---|
-| Windows → Internet (ping 8.8.8.8) | OK | ✅ |
-| Windows → Ubuntu (ping) | blocked | ✅ blocked |
-| Windows → FreeNAS (ping) | OK | ✅ TTL 63, routed by pfSense |
-| Windows → FreeNAS share without login | refused | ✅ |
-| Ubuntu → Windows (ping) | blocked | ✅ blocked |
-| Ubuntu → FreeNAS NFS mount | OK | ✅ 35 GB mounted |
-| VPN → FreeNAS port 445 | OK | ✅ True |
-| VPN → Ubuntu SSH (22) | blocked | ✅ False |
-| VPN → pfSense web admin (80) | blocked | ✅ False |
+| Windows to Internet (ping 8.8.8.8) | OK | OK |
+| Windows to Ubuntu (ping) | blocked | blocked |
+| Windows to FreeNAS (ping) | OK | OK, TTL 63 so it goes through pfSense |
+| Windows to FreeNAS share without login | refused | refused |
+| Ubuntu to Windows (ping) | blocked | blocked |
+| Ubuntu to FreeNAS NFS mount | OK | OK, 35 GB mounted |
+| VPN to FreeNAS port 445 | OK | True |
+| VPN to Ubuntu SSH (22) | blocked | False |
+| VPN to pfSense web admin (80) | blocked | False |
 
 VPN tests from my PC:
 
